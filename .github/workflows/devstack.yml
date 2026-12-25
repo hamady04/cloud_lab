@@ -1,1 +1,59 @@
+name: devstack-lab
+on: workflow_dispatch
 
+jobs:
+  devstack:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Install DevStack
+        uses: gophercloud/devstack-action@v0.20
+        with:
+          branch: stable/2026.1
+          enabled_services: horizon
+          conf_overrides: |
+            ADMIN_PASSWORD=secret~+removed
+            DATABASE_PASSWORD=secret~+removed
+            RABBIT_PASSWORD=secret~+removed
+            SERVICE_PASSWORD=secret~+removed
+
+      - name: Show user and config
+        run: |
+          id stack || true
+          cat devstack/local.conf
+
+      - name: Verify and create a VM
+        run: |
+          export OS_CLOUD=devstack-admin
+          openstack service list
+          export OS_CLOUD=devstack
+          IMG=$(openstack image list -f value -c Name | grep -i cirros | head -n1)
+          openstack server create --image "$IMG" --flavor m1.tiny --network private --wait lab-vm
+          openstack server list
+
+      - name: Screenshot Horizon
+        run: |
+          python3 -m venv /tmp/pw
+          /tmp/pw/bin/pip install playwright
+          /tmp/pw/bin/playwright install --with-deps chromium
+          cat > /tmp/shot.py <<'EOF'
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as p:
+              page = p.chromium.launch().new_page(viewport={"width": 1366, "height": 768})
+              page.goto("http://localhost/dashboard")
+              page.screenshot(path="login.png")
+              page.fill("#id_username", "demo")
+              page.fill("#id_password", "secret~+removed")
+              page.click("button[type=submit]")
+              page.wait_for_load_state("networkidle")
+              page.screenshot(path="overview.png")
+              page.goto("http://localhost/dashboard/project/instances/")
+              page.wait_for_load_state("networkidle")
+              page.screenshot(path="instances.png")
+          EOF
+          /tmp/pw/bin/python /tmp/shot.py
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: screenshots
+          path: "*.png"
