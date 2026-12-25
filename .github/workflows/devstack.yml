@@ -6,6 +6,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
+      - name: Allow Apache to traverse the runner home
+        run: sudo chmod o+x /home/runner
+
       - name: Install DevStack
         uses: gophercloud/devstack-action@v0.20
         with:
@@ -16,6 +19,7 @@ jobs:
             DATABASE_PASSWORD=root
             RABBIT_PASSWORD=secret~+removed
             SERVICE_PASSWORD=secret~+removed
+            ENABLED_SERVICES=\${ENABLED_SERVICES//-horizon/}
 
       - name: Show user and config
         run: |
@@ -30,6 +34,10 @@ jobs:
           IMG=$(openstack image list -f value -c Name | grep -i cirros | head -n1)
           openstack server create --image "$IMG" --flavor m1.tiny --network private --wait lab-vm
           openstack server list
+
+      - name: Check Horizon
+        run: |
+          curl -fsSL --retry 10 --retry-delay 6 --retry-all-errors http://localhost/dashboard/auth/login/ | grep -q id_username
 
       - name: Screenshot Horizon
         run: |
@@ -54,7 +62,14 @@ jobs:
           EOF
           /tmp/pw/bin/python /tmp/shot.py
 
+      - name: Horizon logs on failure
+        if: failure()
+        run: |
+          curl -sSiL http://localhost/dashboard/auth/login/ | head -n 40 || true
+          sudo tail -n 80 /var/log/apache2/*error*.log || true
+
       - uses: actions/upload-artifact@v7
+        if: always()
         with:
           name: screenshots
           path: "*.png"
