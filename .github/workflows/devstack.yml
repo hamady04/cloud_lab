@@ -9,6 +9,11 @@ jobs:
       - name: Allow Apache to traverse the runner home
         run: sudo chmod o+x /home/runner
 
+      - name: Remove default ACLs under /opt
+        run: |
+          getfacl /opt
+          sudo setfacl -bk /opt
+
       - name: Install DevStack
         uses: gophercloud/devstack-action@v0.20
         with:
