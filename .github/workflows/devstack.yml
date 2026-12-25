@@ -13,7 +13,7 @@ jobs:
           enabled_services: horizon
           conf_overrides: |
             ADMIN_PASSWORD=secret~+removed
-            DATABASE_PASSWORD=secret~+removed
+            DATABASE_PASSWORD=root
             RABBIT_PASSWORD=secret~+removed
             SERVICE_PASSWORD=secret~+removed
 
@@ -45,6 +45,7 @@ jobs:
               page.fill("#id_username", "demo")
               page.fill("#id_password", "secret~+removed")
               page.click("button[type=submit]")
+              page.wait_for_url(lambda url: "auth/login" not in url)
               page.wait_for_load_state("networkidle")
               page.screenshot(path="overview.png")
               page.goto("http://localhost/dashboard/project/instances/")
